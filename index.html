@@ -1114,13 +1114,13 @@ const splitName=n=>{const m=String(n||'').trim().split(/[ \u3000]+/);return[m[0]
 const yen=v=>v==null||isNaN(v)?'—':'¥'+Number(v).toLocaleString('ja-JP');
 const feeOf=(dd,p)=>{if(!p||!p.cat)return null;const f=(dd.fees||{})[p.cat];return f==null?null:f};
 function guessFee(cat){const m=String(cat).replace(/[，,]/g,'').match(/(\d+)\s*円/);return m?+m[1]:null}
-const CMAP=[['name','氏名','必須。苗字と名前は空白で分けます',['氏名','名前','name']],['kana','ふりがな','',['ふりがな','フリガナ','よみ','読み']],['disp','表示名（掲載名）','空なら「苗字＋名前」',['掲載名','表示名','ニックネーム']],
+const CMAP=[['name','氏名','必須。苗字と名前は空白で分けます',['氏名','名前','name']],['kana','ふりがな','',['ふりがな','フリガナ','よみ','読み']],['disp','表示名（掲載名）','空なら「苗字＋名前」',['掲載名','表示名','ニックネーム']],['dy','表示名のよみ','空なら「ふりがな」を使います',['表示名のよみ','掲載名のよみ','表示名よみ','掲載名よみ']],
  ['aff','所属','',['所属','サークル','団体']],['cat','参加費の区分','',['属性','区分','参加費','料金']],['st','ステータス','「キャンセル」はキャンセル扱い、「待ち」はキャンセル待ち',['ステータス','状態']],['wait','キャンセル待ち順位','',['キャンセル待ち順位','待ち順','待機順']],['at','エントリー日時','並び順（エントリーNo）に使用',['エントリー日時','申込日時','日時','タイムスタンプ']]];
 async function importEntryFile(file){
  if(!file)return;const rows=parseDelim(await readText(file));if(rows.length<2)return alert('データが見つかりません');
  const H=rows[0].map(h=>String(h).trim()),dd=D(),saved=dd.colmap||{},map={};
  CMAP.forEach(([k,,,keys])=>{if(saved[k]&&H.includes(saved[k])){map[k]=H.indexOf(saved[k]);return}
-  let i=-1;for(const kw of keys){i=H.findIndex(h=>h.includes(kw)&&!(k==='name'&&/ふりがな|フリガナ|よみ/.test(h))&&!(k==='wait'&&false));if(i>=0)break}map[k]=i});
+  let i=-1;for(const kw of keys){i=H.findIndex(h=>h.includes(kw)&&!(k==='name'&&/ふりがな|フリガナ|よみ/.test(h))&&!(k==='kana'&&/表示名|掲載名/.test(h))&&!(k==='disp'&&/よみ|読み|ふりがな|フリガナ/.test(h))&&!(k==='wait'&&false));if(i>=0)break}map[k]=i});
  UI.csv={H,rows,map,order:map.at>=0?'at':'row'};showMap();
 }
 function showMap(){
@@ -1136,10 +1136,10 @@ function doImportCsv(){
  const c=UI.csv,dd=D(),M=c.map,g=(r,k)=>M[k]<0?'':String(r[M[k]]||'').trim();
  if(M.name<0)return;
  if(Object.keys(dd.games).length&&!confirm('進行データがあります。参加者を置き換えると組分け・結果・受付状況もリセットされます。続けますか？'))return;
- let list=c.rows.slice(1).map((r,k)=>({k,name:g(r,'name'),kana:g(r,'kana'),disp:g(r,'disp'),st:g(r,'st'),wait:parseInt(g(r,'wait'))||0,at:Date.parse(g(r,'at').replace(/\//g,'-'))||0,cat:g(r,'cat'),aff:g(r,'aff')})).filter(x=>x.name);
+ let list=c.rows.slice(1).map((r,k)=>({k,name:g(r,'name'),kana:g(r,'kana'),disp:g(r,'disp'),dy:g(r,'dy'),st:g(r,'st'),wait:parseInt(g(r,'wait'))||0,at:Date.parse(g(r,'at').replace(/\//g,'-'))||0,cat:g(r,'cat'),aff:g(r,'aff')})).filter(x=>x.name);
  const isC=x=>/キャンセル|取消|辞退/.test(x.st)&&!/待/.test(x.st),isWait=x=>!isC(x)&&(x.wait>0||/待/.test(x.st));
  let ord;if(c.order==='at'){const main=list.filter(x=>!isWait(x)).sort((a,b)=>(a.at||0)-(b.at||0)||a.k-b.k),wait=list.filter(isWait).sort((a,b)=>(a.wait||9e9)-(b.wait||9e9)||a.k-b.k);ord=[...main,...wait]}else ord=list;
- dd.players=ord.map((x,i)=>{const[sei,mei]=splitName(x.name),[ys,ym]=splitName(hira(x.kana));const p={id:i+1,sei,mei,ys,ym,aff:x.aff,cat:x.cat,wl:isWait(x)?x.wait||1:0};if(x.disp){p.name=x.disp;p.dnc=1}if(isC(x))p.cxl=1;pFix(p);return p});
+ dd.players=ord.map((x,i)=>{const[sei,mei]=splitName(x.name),[ys,ym]=splitName(hira(x.kana));const p={id:i+1,sei,mei,ys,ym,aff:x.aff,cat:x.cat,wl:isWait(x)?x.wait||1:0};if(x.disp){p.name=x.disp;p.dnc=1}if(x.dy){p.yomi=hira(x.dy);p.ync=1}if(isC(x))p.cxl=1;pFix(p);return p});
  dd.fees=dd.fees||{};[...new Set(dd.players.map(p=>p.cat).filter(Boolean))].forEach(cc=>{if(dd.fees[cc]==null){const f=guessFee(cc);if(f!=null)dd.fees[cc]=f}});
  dd.colmap={};Object.keys(M).forEach(k=>{if(M[k]>=0)dd.colmap[k]=c.H[M[k]]}); // 次回も同じ割り当て（見出し名で記憶）
  Object.assign(dd,{games:{},plan:{},res:{},sfPick:{},sfPri:null,ci:{},ab:{}});
