@@ -538,7 +538,7 @@ const LSK='saitamaQuizS';
 let S=null;try{S=JSON.parse(localStorage[LSK]||'null')}catch(x){}
 if(!S||!S.T)S=SDEF();
 for(const m in MODES)S.T[m]=Object.assign(DDEF(),S.T[m]||{});
-const CFGDEF=()=>({fb:'',room:'',auto:false,hook:'',hookAuto:false,appUrl:''});
+const CFGDEF=()=>({fb:'',room:'',auto:false,hook:'',hookAuto:false,hookJson:true,appUrl:''});
 S.cfg=Object.assign(CFGDEF(),S.cfg||{});
 if(S.cfg.room==='saitama2026')S.cfg.room=''; // 旧版の初期値は使わない（空欄にして入力してもらう）
 /* HTMLに書き込まれた firebaseConfig：この端末にまだ設定がなければ自動で使う */
@@ -1243,7 +1243,14 @@ function sample(n){
 }
 function resetProg(){if(!confirm(MODES[S.mode].jp+'決定戦の試合データ・結果・組分けをすべて消去します（参加者と問題は残ります）'))return;Object.assign(D(),{games:{},plan:{},res:{},sfPick:{},sfPri:null,qi:0,cur:'p1-1',view:'title'});save()}
 function exportJSON(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(Object.assign({},S,{cfg:undefined}))],{type:'application/json'}));a.download='saitama_quiz_'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'')+'.json';a.click()}
-function importJSON(f){if(!f)return;f.text().then(t=>{try{const o=JSON.parse(t);if(!o.T)throw 0;const cfg=S.cfg;S=o;S.cfg=cfg;KEY={};QS={};for(const m in MODES)S.T[m]=Object.assign(DDEF(),S.T[m]||{});setTheme(S.mode);save()}catch(x){alert('読み込めませんでした')}})}
+/* 1大会分の試合データ（Discord添付用）。設定（firebaseConfig・Webhook等）は含めない。問題は暗号化されたまま */
+function modeJSON(m){return JSON.stringify({part:m,mode:m,rev:S.rev,at:new Date().toISOString(),T:{[m]:S.T[m]}})}
+function jsonName(m){const d=new Date(),p=n=>String(n).padStart(2,'0');return`saitama_${m}_${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.json`}
+function importJSON(f){if(!f)return;f.text().then(t=>{try{const o=JSON.parse(t);if(!o.T)throw 0;
+  if(o.part&&MODES[o.part]){ // 1大会分のファイル（Discord添付）：その大会だけを置き換え、もう片方の大会はそのまま
+   if(!confirm(`${MODES[o.part].jp}だけのデータです（${o.at?new Date(o.at).toLocaleString():''}時点）。\nこの端末の${MODES[o.part].jp}のデータを置き換えます（もう片方の大会はそのまま）。よろしいですか？`))return;
+   S.T[o.part]=Object.assign(DDEF(),o.T[o.part]||{});delete KEY[o.part];delete QS[o.part];S.rev=Math.max(S.rev||0,o.rev||0)+1;setTheme(S.mode);save();return}
+  const cfg=S.cfg;S=o;S.cfg=cfg;KEY={};QS={};for(const m in MODES)S.T[m]=Object.assign(DDEF(),S.T[m]||{});setTheme(S.mode);save()}catch(x){alert('読み込めませんでした')}})}
 
 /* ============================================================
  * 操作画面
@@ -1667,6 +1674,7 @@ function cfgHTML(){const c=S.cfg;return`<div class="grid2">
   <div class="small">Webhook URL を設定すると、操作画面の「Discordに送信」で投影画面の画像（＋結果テキスト）を送れます。</div>
   <input type="text" id="hook" value="${e(c.hook)}" placeholder="https://discord.com/api/webhooks/..." oninput="S.cfg.hook=cleanHook(this.value);persist(false)">
   <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="hookAuto" ${c.hookAuto?'checked':''} onchange="S.cfg.hookAuto=this.checked;persist(false)"> 「順位を確定」したときに自動で送信する</label>
+  <label class="small" style="display:block"><input type="checkbox" ${c.hookJson!==false?'checked':''} onchange="S.cfg.hookJson=this.checked;persist(false)"> 送信するときに、その大会の試合データ（JSON）も添付する（バックアップ用。「読み込む」で戻せます。参加者の氏名を含むので、運営だけが見られるチャンネルで使ってください）</label>
   <div class="row" style="margin-top:6px"><button onclick="testDiscord()">テスト送信（文字だけ）</button><button onclick="sendDiscord('【テスト】投影画面の画像送信')">テスト送信（画像つき）</button></div>
   <div class="small">Webhook URL は入力した時点で保存されます。</div>
   <div class="row" style="margin-top:6px"><button class="pri" onclick="saveHook()">保存</button></div></div></div>`}
@@ -1732,6 +1740,7 @@ async function sendDiscord(text){
  const f=new FormData();let imgErr='';
  try{const u=await stageImage(),b=await (await fetch(u)).blob();f.append('file',b,fname())}
  catch(x){imgErr=x&&x.message||String(x)}
+ if(S.cfg.hookJson!==false){try{f.append('file2',new Blob([modeJSON(S.mode)],{type:'application/json'}),jsonName(S.mode))}catch(x){}}
  f.append('content',imgErr?body+'\n（画像の作成に失敗したため文字のみ）':body);
  const res=await postHook(f);
  if(res.ok===false)return alert(res.msg);
