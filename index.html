@@ -367,6 +367,7 @@ body.mobile .nq .q{font-size:17px}
 .bdl{flex:1;display:grid;grid-template-columns:repeat(var(--k,1),1fr);grid-auto-rows:minmax(0,1fr);gap:.25em .4em;padding:.3em .5em .5em;min-height:0}
 .bdn{display:flex;align-items:center;gap:.4em;padding:0 .5em;background:var(--box);font-family:var(--nmf);font-size:1.35em;white-space:nowrap;overflow:hidden;animation:vin .5s ease-out backwards}
 .bdn small{font-family:var(--jp);font-size:.6em;opacity:.8}
+.sfpn{font-size:1.15em}.sfpn .sfno{font-family:var(--num);color:var(--acc);min-width:1.6em}.sfpn .sfg{margin-left:auto;font-family:var(--jp);font-weight:900;color:var(--acc)}.sfcur{outline:.12em solid var(--acc);background:var(--boxw)!important;color:#000}.sfcur small,.sfcur .sfno,.sfcur .sfg{color:#000}
 /* 大会切替の演出 */
 .swfx{position:absolute;inset:0;z-index:50;overflow:hidden;pointer-events:none}
 body>.swfx{position:fixed;font-size:1.4vw;z-index:100}
@@ -868,6 +869,7 @@ function render(el,ps){
  if(dd.view==='title')h=titleHTML(ps.disp);
  else if(dd.view==='rule')h=ruleHTML(dd,ps.disp);
  else if(dd.view==='board')h=boardHTML(dd,ps.disp);
+ else if(dd.view==='sfp')h=sfpHTML(dd,ps.disp);
  else if(!G)h=gameHTML(dd,null,ps.disp);
  else{
   const same=!changed&&ps.key===G.key,cur={};G.ids.forEach(id=>cur[id]=snapOf(G,id));
@@ -930,6 +932,15 @@ function titleHTML(m){
   ${STAR(58,14,3.2,0)}${STAR(4,70,2,.6)}${STAR(88,78,2.4,1.1)}
   <div class="tvin"><div class="tk">埼玉クイズ</div><div class="tn">${MODES[m].full}</div><div class="ty">2026</div><div class="te">${MODES[m].en}</div>
   <div class="tl"></div><div class="td">${EVENT.date}　${EVENT.place}</div><div class="th">${EVENT.tag}</div></div></div>`;
+}
+/* SFの組選択（投影）：左＝優先順と選んだ組、右＝1組・2組（各7枠） */
+function sfpHTML(dd,m){
+ const P=dd.sfPri||[],pk=dd.sfPick||{},nx=P.findIndex(x=>!pk[x.id]);
+ const row=(x,i)=>{const g=pk[x.id],cur=i===nx;return`<div class="bdn sfpn${cur?' sfcur':''}" style="animation:none;${g?'opacity:.45;':''}"><b class="sfno">${i+1}</b>${e(pOf(dd,x.id).name)}<small>${e(x.lab)}</small><span class="sfg">${g?g+'組':cur?'選択中':''}</span></div>`};
+ const grp=g=>{const ids=P.filter(x=>pk[x.id]==g).map(x=>x.id),sl=[];for(let i=0;i<7;i++)sl.push(ids[i]!=null?`<div class="bdn" style="animation:none">${e(pOf(dd,ids[i]).name)}</div>`:`<div class="bdn" style="animation:none;opacity:.25">―</div>`);
+  return`<div class="bdc" style="--c:var(--acc)"><div class="bdh"><span>SF ${g}組</span><small>${ids.length} / 7名</small></div><div class="bdl">${sl.join('')}</div></div>`};
+ return`<div class="hdr"><div class="hl"><span class="hm">SF</span><span class="hr">組分け</span><span class="hg">優先順に参加する組を選びます</span></div><div class="mb">${MODES[m].jp}</div></div>
+ <div class="bdv" style="grid-template-columns:3fr 2fr 2fr">${P.length?`<div class="bdc" style="--c:var(--boxw)"><div class="bdh"><span>優先順</span><small>${nx<0?'全員決定':'残り '+P.filter(x=>!pk[x.id]).length+'名'}</small></div><div class="bdl">${P.map(row).join('')}</div></div>${grp(1)}${grp(2)}`:'<div style="grid-column:1/-1;display:flex;align-items:center;justify-content:center;font-family:var(--jp);font-weight:900;font-size:3em;color:#666">まもなく組分け</div>'}</div>`;
 }
 function boardHTML(dd,m){
  const B={3:[],2:[],1:[],0:[]};
@@ -1274,7 +1285,7 @@ function renderOp(){
  $('#opTop').innerHTML=`<div class="card opstat"${S.open?' style="border-left-color:#c9a34a"':''}>${S.open?`<b>投影：共通オープニング表示中</b><span class="small">（大会スタートまで投影には反映されません）</span>
   ${Object.keys(MODES).map(x=>`<button class="pri" onclick="setMode('${x}')">▶ ${MODES[x].full} スタート</button>`).join('')}`:`<b>投影：${MODES[S.mode].full}</b><button onclick="openOpening()">共通オープニングに戻す</button>`}</div><div class="card"><div class="row">
   <button class="pri" onclick="openProj()">投影用ウインドウを開く</button><button onclick="openPS()">表示サイズ・位置</button>
-  <span class="small">　投影：</span>${[['title','タイトル'],['rule','ルール（選択中のラウンド）'],['game','試合（選択中の組）'],['board','予選結果ボード']].map(([v,l])=>`<button class="${dd.view===v?'pri':''}" onclick="setView('${v}')">${l}</button>`).join('')}
+  <span class="small">　投影：</span>${[['title','タイトル'],['rule','ルール（選択中のラウンド）'],['game','試合（選択中の組）'],['board','予選結果ボード'],['sfp','SF組分け']].map(([v,l])=>`<button class="${dd.view===v?'pri':''}" onclick="setView('${v}')">${l}</button>`).join('')}
   <button style="min-width:170px" onclick="D().showQA=!D().showQA;save()">問題・解答の表示：${dd.showQA?'ON':'OFF'}</button>
   <span class="small">　共有：</span><button onclick="saveImage()">画面を画像保存</button><button onclick="sendCur()">Discordに送信</button></div></div>
  ${DEV.type==='sp'?`<details class="card rsd" ${UI.rs?'open':''} ontoggle="UI.rs=this.open"><summary><b>ラウンド・組の選択</b>　<span class="small">現在：${e(gLabel(k))}（タップで変更）</span></summary>`:'<div class="card"><h3>ラウンド・組の選択</h3>'}<table class="rsel">${ROUNDS.map(rd=>`<tr><td><b>${rd.lab}</b> <span class="small">${RULE[rd.type].nm}</span></td><td>${rd.g.map((g,i)=>{const kk=rd.k+'-'+(i+1);const go=(dd.games[kk]||{}).op;return`<button class="gb${kk===k?' cur pri':''}" onclick="selGame('${kk}')"><span class="gl1">${g||'決勝'}${badge(dd,kk)}</span><span class="gop">${go?`${go.type==='sp'?'📱':'💻'} ${e(go.name)}`:''}</span></button>`}).join('')}</td></tr>`).join('')}</table>${DEV.type==='sp'?'</details>':'</div>'}`;
@@ -1411,7 +1422,7 @@ function setPhoto(id,inp){
 }
 function delPhoto(id){const dd=D();if(dd.photos)delete dd.photos[id];save()}
 function sfPickerHTML(dd){
- let h=`<div style="margin-top:10px;border-top:1px solid #2e3245;padding-top:8px"><b>SFの組選択</b> <span class="small">優先度の高い順に、参加したい組を選びます（各組7名まで）</span><br><button onclick="mkSfPri()">優先順を作成（予選3勝→QF-2勝抜順・同順位は抽選）</button>`;
+ let h=`<div style="margin-top:10px;border-top:1px solid #2e3245;padding-top:8px"><b>SFの組選択</b> <span class="small">優先度の高い順に、参加したい組を選びます（各組7名まで）</span><br><button onclick="mkSfPri()">優先順を作成（予選3勝→QF-2勝抜順・同順位は抽選）</button>${dd.sfPri?`<button class="${dd.view==='sfp'?'pri':''}" onclick="setView('sfp')">📺 組分けを投影する</button>`:''}`;
  if(dd.sfPri){const c={1:0,2:0};Object.values(dd.sfPick).forEach(g=>c[g]++);
   h+=`<table class="rk">${dd.sfPri.map((x,i)=>`<tr><td>${i+1}</td><td>${e(pOf(dd,x.id).name)}</td><td class="small">${e(x.lab)}</td><td>${[1,2].map(g=>`<button class="sm ${dd.sfPick[x.id]==g?'pri':''}" ${dd.sfPick[x.id]!=g&&c[g]>=7?'disabled':''} onclick="sfPick(${x.id},${g})">${g}組</button>`).join('')}</td></tr>`).join('')}</table><div class="small">1組 ${c[1]}名 ／ 2組 ${c[2]}名</div>`}
  return h+'</div>';
