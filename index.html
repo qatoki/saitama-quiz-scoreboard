@@ -532,7 +532,7 @@ const gLabel=key=>{const r=RD(key);return(r.lab+' '+(r.g[gIdx(key)-1]||'')).trim
 /* ============================================================
  * データ（S）…2大会ぶんを別々に保持
  * ============================================================ */
-const DDEF=()=>({players:[],qs:[],qi:0,showQA:true,view:'title',cur:'p1-1',games:{},plan:{},res:{},sfPick:{},sfPri:null,calls:{},vis:[],vci:{}});
+const DDEF=()=>({players:[],qs:[],qi:0,showQA:true,view:'title',cur:'p1-1',games:{},plan:{},res:{},sfPick:{},sfPri:null,calls:{},vis:[],vci:{},vadd:{}});
 const SDEF=()=>({mode:'shinjin',open:true,rev:0,T:{shinjin:DDEF(),saikyo:DDEF()}});
 const LSK='saitamaQuizS';
 let S=null;try{S=JSON.parse(localStorage[LSK]||'null')}catch(x){}
@@ -1463,29 +1463,41 @@ function parseVis(txt){
   if(!name)return;if(i===0&&fi<0&&/名前|氏名|name/i.test(name))return; // 見出し行
   out.push({id:out.length+1,name,fee:fi>=0?feeNum(cells[fi]):null})});
  return out}
-function setVis(list){const dd=D();if(dd.vis&&dd.vis.length&&!confirm('見学者リストを読み込み直します（今のリスト'+dd.vis.length+'名と受付記録は消えます）。よろしいですか？'))return;
- dd.vis=list;dd.vci={};save();toast('見学者リストを読み込みました（'+list.length+'名）')}
+function setVis(list){const dd=D();if(dd.vis&&dd.vis.length&&!confirm('見学者リストを読み込み直します（今のリスト'+dd.vis.length+'名と受付記録は消えます。当日追加の見学者は残ります）。よろしいですか？'))return;
+ const keep={};Object.keys(dd.vadd||{}).forEach(id=>{if(dd.vci&&dd.vci[id])keep[id]=dd.vci[id]});dd.vis=list;dd.vci=keep;save();toast('見学者リストを読み込みました（'+list.length+'名）')}
 async function importVisFile(f){if(!f)return;const l=parseVis(await readText(f));if(!l.length)return alert('見学者が見つかりません（1行＝名前と料金）');setVis(l)}
 function importVisText(){const l=parseVis($('#vistsv').value);if(!l.length)return alert('見学者が見つかりません（1行＝名前と料金）');setVis(l)}
-function visHostHTML(dd){const v=dd.vis||[];
+function visHostHTML(dd){const v=dd.vis||[],w=visList(dd).filter(x=>x.walk);
  return`<div class="card"><h3>見学者リスト（${MODES[S.mode].jp}）　${v.length}名</h3>
   <div class="row"><label class="filebtn">📄 見学者リストのCSVを読み込む（全員を置き換え）<input type="file" accept=".csv,.tsv,.txt,text/csv" onchange="importVisFile(this.files[0]);this.value=''"></label></div>
   <div class="small">1行＝「名前」と「料金」の2つ（カンマ区切り・タブ区切りどちらも可。1行目が見出しでも可）。料金は「1000」「1,000円」どちらでも読めます。受付画面の「見学者」で受付します。</div>
   <details class="small" style="margin-top:4px"><summary>手入力・貼り付けで読み込む</summary><textarea id="vistsv" rows="4" placeholder="山田太郎,500&#10;佐藤花子,500"></textarea><button onclick="importVisText()">読み込む（全員を置き換え）</button></details>
-  ${v.length?`<div class="small" style="margin-top:6px">${v.map(x=>`${x.id}. ${e(x.name)}（${yen(x.fee)}）`).join('　')}</div>`:''}</div>`}
+  ${v.length?`<div class="small" style="margin-top:6px">${v.map(x=>`${x.id}. ${e(x.name)}（${yen(x.fee)}）`).join('　')}</div>`:''}
+  ${w.length?`<div class="small" style="margin-top:6px"><b>当日追加（受付係） ${w.length}名：</b>${w.map(x=>`${e(x.name)}（${yen(x.fee)}）`).join('　')}</div>`:''}</div>`}
 function visCheck(id){const dd=rcDD();dd.vci=dd.vci||{};if(dd.vci[id])return;dd.vci[id]=Date.now();save()}
-function visUndo(id,ev){if(ev)ev.stopPropagation();const dd=rcDD(),v=(dd.vis||[]).find(x=>x.id==id);if(!confirm(`見学者 ${v?v.name:''} の受付を取り消しますか？`))return;delete dd.vci[id];save()}
+function visUndo(id,ev){if(ev)ev.stopPropagation();const dd=rcDD(),v=visList(dd).find(x=>x.id==id);
+ if(v&&v.walk){if(!confirm(`当日追加の見学者 ${v.name} の受付を取り消して、一覧からも消しますか？`))return;delete dd.vci[id];delete dd.vadd[id];save();return}
+ if(!confirm(`見学者 ${v?v.name:''} の受付を取り消しますか？`))return;delete dd.vci[id];save()}
+/* 当日の見学者追加（受付係）：dd.vadd に1人ずつ別文書で同期（base は書き換えないので本部の編集と競合しない） */
+function visList(dd){return[...(dd.vis||[]),...Object.entries(dd.vadd||{}).sort((a,b)=>(a[1].at||0)-(b[1].at||0)).map(([id,o],i)=>({id,name:o.name,fee:o.fee,walk:i+1}))]}
+function visDefFee(dd){const c={};(dd.vis||[]).forEach(x=>{if(x.fee!=null)c[x.fee]=(c[x.fee]||0)+1});const k=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];return k!=null?+k:500}
+function visAdd(){const dd=rcDD(),n=($('#vaName').value||'').trim(),f=feeNum($('#vaFee').value);
+ if(!n)return alert('見学者の名前を入れてください');if(f==null)return alert('見学料を数字で入れてください');
+ if(visList(dd).some(x=>x.name.replace(/\s/g,'')===n.replace(/\s/g,''))&&!confirm(n+' さんは、すでに見学者の一覧にいます。それでも追加しますか？'))return;
+ const id='w'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),t=Date.now();
+ dd.vadd=dd.vadd||{};dd.vadd[id]={name:n,fee:f,at:t};dd.vci=dd.vci||{};dd.vci[id]=t;UI.vaOpen=false;save();toast(n+' さんを見学者に追加して受付しました（'+yen(f)+'）')}
 function renderVis(){
- const dd=rcDD(),m=UI.rcm,v=dd.vis||[],ci=dd.vci||{};
+ const dd=rcDD(),m=UI.rcm,v=visList(dd),ci=dd.vci||{};
  const tm=t=>{const d=new Date(t);return d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')};
  const list=UI.rcu?v.filter(x=>!ci[x.id]):v;
  let h=`<div class="card rch"><div class="row">${Object.keys(MODES).map(k=>`<button class="${k===m?'pri':''}" onclick="UI.rcm='${k}';renderRC()">${MODES[k].full}</button>`).join('')}</div>
   <div class="rcst"><span>見学者 受付済 <b>${v.filter(x=>ci[x.id]).length}</b> / ${v.length}名</span><span>見学料 受付済合計 <b>${yen(v.filter(x=>ci[x.id]).reduce((a,x)=>a+(x.fee||0),0))}</b></span><span class="small">全員分の合計 ${yen(v.reduce((a,x)=>a+(x.fee||0),0))}</span></div>
-  <div class="row"><button onclick="UI.rcv=false;renderRC()">← 参加者の受付に戻る</button><button class="pri">見学者（${v.length}名）</button><button class="${UI.rcu?'pri':''}" onclick="UI.rcu=!UI.rcu;renderRC()">未受付のみ</button></div></div>
- <div class="card rcl">${list.length?list.map(x=>{const c=ci[x.id];return`<div class="rci${c?' on':''}" ${c?'':`onclick="visCheck(${x.id})"`}>
-   <span class="rcb">${c?'✓':''}</span><span class="rcn">見${x.id}</span><span class="rcm"><b>${e(x.name)}</b><small>見学</small></span><span class="rcf"><b>${yen(x.fee)}</b></span>
-   <span class="rcs"><span class="rct">${c?'受付 '+tm(c):''}</span><span class="rcx">${c?`<button class="sm rcu" onclick="visUndo(${x.id},event)">取消</button>`:''}</span></span></div>`}).join(''):`<div class="small">${v.length?'該当する人はいません':'見学者リストがありません（ホスト画面で読み込みます）'}</div>`}</div>`;
- $('#p-rc').innerHTML=h;
+  <div class="row"><button onclick="UI.rcv=false;renderRC()">← 参加者の受付に戻る</button><button class="pri">見学者（${v.length}名）</button><button class="${UI.rcu?'pri':''}" onclick="UI.rcu=!UI.rcu;renderRC()">未受付のみ</button><button class="${UI.vaOpen?'pri':''}" onclick="UI.vaOpen=!UI.vaOpen;renderRC()">＋ 当日の見学者を追加</button></div>
+  ${UI.vaOpen?`<div class="row" style="margin-top:6px;padding:8px;border:1px dashed #6fb6ff;border-radius:6px">名前 <input type="text" id="vaName" style="width:180px" placeholder="例：山田太郎" onkeydown="if(event.key==='Enter')visAdd()"> 見学料 <input type="text" id="vaFee" value="${visDefFee(dd)}" style="width:70px" inputmode="numeric">円 <button class="pri" onclick="visAdd()">追加して受付</button><span class="small">見学料を受け取ってから押してください。追加するとすぐ「受付済」になります。</span></div>`:''}</div>
+ <div class="card rcl">${list.length?list.map(x=>{const c=ci[x.id];return`<div class="rci${c?' on':''}" ${c?'':`onclick="visCheck('${x.id}')"`}>
+   <span class="rcb">${c?'✓':''}</span><span class="rcn">${x.walk?'当日'+x.walk:'見'+x.id}</span><span class="rcm"><b>${e(x.name)}</b><small>${x.walk?'見学（当日追加）':'見学'}</small></span><span class="rcf"><b>${yen(x.fee)}</b></span>
+   <span class="rcs"><span class="rct">${c?'受付 '+tm(c):''}</span><span class="rcx">${c?`<button class="sm rcu" onclick="visUndo('${x.id}',event)">取消</button>`:''}</span></span></div>`}).join(''):`<div class="small">${v.length?'該当する人はいません':'見学者リストがありません（ホスト画面で読み込みます）'}</div>`}</div>`;
+ $('#p-rc').innerHTML=h;if(UI.vaOpen){const n=$('#vaName');if(n)n.focus()}
  document.documentElement.style.setProperty('--tabh',$('#tabs').offsetHeight+'px');
 }
 function renderRC(){
@@ -1501,7 +1513,7 @@ function renderRC(){
  let h=`<div class="card rch"><div class="row">${Object.keys(MODES).map(k=>`<button class="${k===m?'pri':''}" onclick="UI.rcm='${k}';renderRC()">${MODES[k].full}</button>`).join('')}</div>
   <div class="rcst"><span>受付済 <b>${nci}</b></span><span>定員内 <b>${nIn}</b> / ${cap}</span><span>エントリー ${act.length}名${dd.players.length>act.length?`（キャンセル ${dd.players.length-act.length}）`:''}</span><span>出場予定 <b>${ro.ids.length}</b>名</span></div>
   <div class="rcst"><span>参加費 受付済合計 <b>${yen(act.filter(p=>ci[p.id]).reduce((a,p)=>a+(feeOf(dd,p)||0),0))}</b></span><span class="small">出場予定の合計 ${yen(ro.ids.reduce((a,id)=>a+(feeOf(dd,pOf(dd,id))||0),0))}</span>${dd.players.some(p=>p.cat&&feeOf(dd,p)==null)?'<span class="warn small">金額未設定の区分があります（ホスト画面）</span>':''}</div>
-  <div class="row"><button class="${sort==='no'?'pri':''}" onclick="UI.rcs='no';renderRC()">No順</button><button class="${sort==='kana'?'pri':''}" onclick="UI.rcs='kana';renderRC()">50音順</button><button class="${UI.rcu?'pri':''}" onclick="UI.rcu=!UI.rcu;renderRC()">未受付のみ</button><button onclick="UI.rcv=true;renderRC()">👀 見学者（${(dd.vis||[]).length}名）</button>
+  <div class="row"><button class="${sort==='no'?'pri':''}" onclick="UI.rcs='no';renderRC()">No順</button><button class="${sort==='kana'?'pri':''}" onclick="UI.rcs='kana';renderRC()">50音順</button><button class="${UI.rcu?'pri':''}" onclick="UI.rcu=!UI.rcu;renderRC()">未受付のみ</button><button onclick="UI.rcv=true;renderRC()">👀 見学者（${visList(dd).length}名）</button>
   ${sort==='kana'?`<span class="rcrow">${['全',...ROWS.map(r=>r[0]),'他'].map(r=>`<button class="sm ${row===r?'pri':''}" onclick="UI.rcr='${r}';renderRC()">${r==='全'?'全て':r+(r==='他'?'':'行')}</button>`).join('')}</span>`:''}</div></div>
  <div class="card rcl">${list.length?list.map(p=>{const c=ci[p.id],t=ro.tag[p.id],wait=!p.cxl&&!inCap.has(p.id);if(p.cxl)return`<div class="rci cx"><span class="rcb">—</span><span class="rcn">No.${p.id}</span><span class="rcm"><b>${e(p.real||p.name)}</b><small>${e(p.ryomi||'')}　${e(p.aff)}</small></span><span class="rcf"></span><span class="rcs"><span class="rct">キャンセル</span><span class="rcx"></span></span></div>`;return`<div class="rci${c?' on':''}${wait?' wt':''}" ${c?'':`onclick="rcCheck(${p.id})"`}>
    <span class="rcb">${c?'✓':''}</span><span class="rcn">No.${p.id}</span><span class="rcm"><b>${e(p.real||p.name)}</b><small>${e(p.ryomi||'（よみ未登録）')}　${e(p.aff)}</small></span><span class="rcf">${p.cat?`<small>${e(p.cat)}</small>`:''}<b>${yen(feeOf(dd,p))}</b></span>
@@ -1588,8 +1600,9 @@ function pieces(){
   Object.keys(dd.ci||{}).forEach(id=>out[m+'__ci_'+id]=JSON.stringify(dd.ci[id]));
   Object.keys(dd.ab||{}).forEach(id=>out[m+'__ab_'+id]=JSON.stringify(dd.ab[id]));
   Object.keys(dd.calls||{}).forEach(k=>out[m+'__call_'+k]=JSON.stringify(dd.calls[k]));
-  Object.keys(dd.vci||{}).forEach(id=>out[m+'__vci_'+id]=JSON.stringify(dd.vci[id]))}
- for(const id in SY.last)if(!(id in out)&&!id.endsWith('__base'))out[id]=/__(ph|ci|ab|call|vci)_/.test(id)?'null':NULLG; // 消した組・写真
+  Object.keys(dd.vci||{}).forEach(id=>out[m+'__vci_'+id]=JSON.stringify(dd.vci[id]));
+  Object.keys(dd.vadd||{}).forEach(id=>out[m+'__vadd_'+id]=JSON.stringify(dd.vadd[id]))}
+ for(const id in SY.last)if(!(id in out)&&!id.endsWith('__base'))out[id]=/__(ph|ci|ab|call|vci|vadd)_/.test(id)?'null':NULLG; // 消した組・写真
  return out;
 }
 function syMsg(t,err){SY.msg=t;SY.err=!!err;const c=$('#syncchip');if(c){c.textContent=SY.on?(err?'⚠ 同期エラー':'☁ 同期中'):'同期オフ';c.className=SY.on?(err?'err':'on'):'';c.title=t}const m=$('#syncmsg');if(m)m.textContent=t}
@@ -1606,6 +1619,7 @@ function applyRemote(id,json){
  SY.last[id]=json;
  const o=JSON.parse(json);
  if(k.startsWith('ci_')||k.startsWith('ab_')){const f=k.slice(0,2),pid=k.slice(3);dd[f]=dd[f]||{};if(o!=null)dd[f][pid]=o;else delete dd[f][pid];return true}
+ if(k.startsWith('vadd_')){dd.vadd=dd.vadd||{};if(o!=null)dd.vadd[k.slice(5)]=o;else delete dd.vadd[k.slice(5)];return true}
  if(k.startsWith('vci_')){dd.vci=dd.vci||{};if(o!=null)dd.vci[k.slice(4)]=o;else delete dd.vci[k.slice(4)];return true}
  if(k.startsWith('call_')){dd.calls=dd.calls||{};if(o!=null)dd.calls[k.slice(5)]=o;else delete dd.calls[k.slice(5)];return true}
  if(k.startsWith('ph_')){dd.photos=dd.photos||{};if(typeof o==='string')dd.photos[k.slice(3)]=o;else delete dd.photos[k.slice(3)];return true}
@@ -1647,7 +1661,7 @@ async function pushAll(){
 async function pullAll(skip){
  if(!skip&&!confirm('クラウドのデータでこの端末のデータ（参加者・問題・組分け・試合・結果）を置き換えます。よろしいですか？'))return;
  try{syMsg('受信中…');const snap=await col().get();if(snap.empty)return syMsg('クラウドにデータがありません');
-  for(const m in MODES){const dd=S.T[m];Object.assign(dd,{players:[],qs:[],games:{},plan:{},res:{},sfPick:{},sfPri:null,photos:{},ci:{},ab:{},calls:{},vis:[],vci:{}});delete dd.qsEnc}
+  for(const m in MODES){const dd=S.T[m];Object.assign(dd,{players:[],qs:[],games:{},plan:{},res:{},sfPick:{},sfPri:null,photos:{},ci:{},ab:{},calls:{},vis:[],vci:{},vadd:{}});delete dd.qsEnc}
   SY.last={};let n=0;snap.forEach(d=>{if(applyRemote(d.id,d.data().json))n++});persist(false);syMsg('✅ 全受信しました（'+n+'件）'+new Date().toLocaleTimeString())}catch(x){syMsg('❌ '+x.message,true)}
 }
 /* コレクション名（＋firebaseConfig）を保存 → 続けて全受信するか確認 */
