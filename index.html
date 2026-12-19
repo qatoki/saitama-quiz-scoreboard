@@ -655,7 +655,8 @@ function lotP1(){const dd=D(),ro=roster(dd);if(ro.ids.length<4)return alert('先
  if(Object.keys(dd.games).some(k=>k.startsWith('p1'))&&!confirm('第1セットの試合データがあります。組分けをやり直しますか？'))return;
  const a=shuffle(ro.ids);for(let g=1;g<=4;g++)dd.plan['p1-'+g]=a.filter((_,i)=>i%4===g-1);save()}
 function lotQ1(){const dd=D();if(!preDone(dd))return alert('予選の結果がすべて確定していません');
- const one=shuffle(dd.players.filter(p=>winsOf(dd,p.id).w===1).map(p=>p.id)),zero=shuffle(dd.players.filter(p=>winsOf(dd,p.id).w===0).map(p=>p.id));
+ const pl=new Set();ROUNDS.filter(r=>r.type==='pre').forEach(r=>r.g.forEach((_,i)=>((dd.games[r.k+'-'+(i+1)]||{}).ids||[]).forEach(id=>pl.add(id)))); // 予選に出た人だけ（キャンセル・欠席・補欠は除く）
+ const one=shuffle(dd.players.filter(p=>pl.has(p.id)&&winsOf(dd,p.id).w===1).map(p=>p.id)),zero=shuffle(dd.players.filter(p=>pl.has(p.id)&&winsOf(dd,p.id).w===0).map(p=>p.id));
  [1,2].forEach(g=>dd.plan['q1-'+g]=shuffle([...one.filter((_,i)=>i%2===g-1),...zero.filter((_,i)=>i%2===g-1)]));save()}
 function lotQ2(){const dd=D();if(!dd.res['q1-1']||!dd.res['q1-2'])return alert('QF-1の結果が確定していません');
  const two=shuffle(dd.players.filter(p=>winsOf(dd,p.id).w===2).map(p=>p.id)),qw=shuffle([...dd.res['q1-1'].slice(0,2),...dd.res['q1-2'].slice(0,2)]);
@@ -688,6 +689,11 @@ const alive=G=>G.ids.filter(id=>G.st[id].s==='play');
 const keyOf=(G,id)=>{const p=G.st[id];return G.type==='q1'?[p.lp]:G.type==='q2'||G.type==='f'?[p.pt,-p.x]:[p.c,-p.x]};
 const cmpD=G=>(a,b)=>{const x=keyOf(G,a),y=keyOf(G,b);for(let i=0;i<x.length;i++)if(x[i]!==y[i])return y[i]-x[i];return 0};
 function pushHist(G,dd){const c={};for(const k in G)if(k!=='hist'&&k!=='log')c[k]=G[k];G.hist.push({g:JSON.parse(JSON.stringify(c)),ll:G.log.length,qi:dd.qi,res:dd.res[G.key]||null});if(G.hist.length>80)G.hist.shift()}
+/* 試合中に「次に読む問題番号」を変更（「1つ戻す」で元に戻せる。得点は変わらない） */
+function setQp(v){const dd=D(),G=dd.games[dd.cur];if(!G||G.rv)return;const n=parseInt(v,10),L=qsOf(S.mode).length;
+ if(!(n>=1))return alert('問題番号を1以上の数字で入れてください');if(L&&n>L&&!confirm('No.'+n+' は用意した問題（'+L+'問）より後です。それでも変更しますか？'))return;
+ const cur=gQp(dd,G)+1;if(n===cur)return;if(!confirm(gLabel(dd.cur)+' の次に読む問題を No.'+cur+' → No.'+n+' に変更します（得点はそのまま。「1つ戻す」で戻せます）。よろしいですか？'))return;
+ pushHist(G,dd);G.qp=n-1;dd.qi=Math.max(dd.qi||0,G.qp);save()}
 function undo(){const dd=D(),G=dd.games[dd.cur];if(!G||!G.hist.length)return;const h=G.hist.pop();Object.assign(G,h.g);G.log.length=h.ll;dd.qi=h.qi;if(h.res)dd.res[G.key]=h.res;else delete dd.res[G.key];save()}
 function settle(G){
  const R=RULE[G.type];if(G.pendCut)return;
@@ -1306,7 +1312,7 @@ function renderOp(){
  }
  L+=`</div>`;
  const QL=qsOf(S.mode),qn=G?(G.rv?G.rv.from+G.rv.i:gQp(dd,G)):(UI.qst!=null?UI.qst:startIdx(dd,k)),q=QL[qn];
- const NQ=`<div class="card nqc"><h3>${G&&G.rv?'表示中の未使用問題':'次に読む問題'} <span class="small">No.${qn+1} / ${QL.length}</span></h3><div class="nq">${q?`<div class="q"><span class="q2" data-q2>${e(q[0])}</span></div><div class="a"><span class="a1" data-a1>A. ${e(q[1]||'')}</span></div>`:`<span class="small">${QL.length?'用意した問題をすべて使いました（ホスト画面で追加・番号変更できます）':'問題データがありません（ホスト画面で登録）'}</span>`}</div></div>`;
+ const NQ=`<div class="card nqc"><h3>${G&&G.rv?'表示中の未使用問題':'次に読む問題'} <span class="small">No.${qn+1} / ${QL.length}</span>${G&&!G.rv?`<span class="small qpchg" style="margin-left:10px">番号を変更 <input type="number" min="1" id="qpIn" value="${qn+1}" style="width:70px" onkeydown="if(event.key==='Enter')setQp(this.value)"><button class="sm" onclick="setQp($('#qpIn').value)">変更</button></span>`:''}</h3><div class="nq">${q?`<div class="q"><span class="q2" data-q2>${e(q[0])}</span></div><div class="a"><span class="a1" data-a1>A. ${e(q[1]||'')}</span></div>`:`<span class="small">${QL.length?'用意した問題をすべて使いました（ホスト画面で追加・番号変更できます）':'問題データがありません（ホスト画面で登録）'}</span>`}</div></div>`;
  $('#opL').innerHTML=NQ+L;fitQA($('#opL'));syncOpH();
  /* 下：判定・順位 */
  let M='';
